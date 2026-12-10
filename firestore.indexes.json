@@ -1,0 +1,16 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "matchingProfiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "reportType", "order": "ASCENDING" },
+        { "fieldPath": "reportStatus", "order": "ASCENDING" },
+        { "fieldPath": "canonicalCategory", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "privateMedia", "fieldPath": "base64Data", "indexes": [] }
+  ]
+}

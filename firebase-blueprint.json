@@ -1,0 +1,584 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user profile with server-governed role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "role": { "type": "string", "enum": ["member", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit administrator privilege marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedByUid", "grantedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Lost or found item report without confidential verification secrets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["lost", "found"] },
+        "status": {
+          "type": "string",
+          "enum": ["open", "investigating", "matched", "verification_pending", "under_review", "verified", "handover_scheduled", "reunited", "closed"]
+        },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 15, "maxLength": 3000 },
+        "categoryHint": {
+          "type": "string",
+          "enum": ["electronics", "accessories", "documents_id", "keys", "bags_luggage", "clothing", "jewelry_watches", "medical_assistive", "other"]
+        },
+        "occurredAt": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "venueLabel": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "cityOrArea": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "campusZone": {
+          "type": "string",
+          "enum": ["Library", "Cafeteria", "Academic Block", "Laboratory", "Hostel", "Auditorium", "Sports Ground", "Parking", "Security Office", "Other"]
+        },
+        "storageLocation": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "structuredAttributes": { "type": "object" },
+        "zeroPhotoReport": { "type": "boolean" },
+        "hasConfidentialEvidence": { "type": "boolean" },
+        "privateMediaCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "type", "status", "reporterUid", "title", "description",
+        "categoryHint", "occurredAt", "venueLabel", "cityOrArea",
+        "zeroPhotoReport", "hasConfidentialEvidence", "privateMediaCount",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PrivateMedia": {
+      "title": "PrivateMedia",
+      "description": "Authenticated private item photograph payload restricted strictly to uploader and admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "byteSize": { "type": "integer" },
+        "base64Data": { "type": "string", "minLength": 16, "maxLength": 760000 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "isSensitiveDocument": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerUid", "mimeType", "byteSize", "base64Data",
+        "fileName", "isSensitiveDocument", "createdAt", "updatedAt"
+      ]
+    },
+    "MediaAnalysis": {
+      "title": "MediaAnalysis",
+      "description": "Cached Gemini multimodal item extraction results keyed by media ID to prevent duplicate AI calls.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "imageHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "modelUsed": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "itemName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "canonicalCategory": {
+          "type": "string",
+          "enum": ["electronics", "accessories", "documents_id", "keys", "bags_luggage", "clothing", "jewelry_watches", "medical_assistive", "other"]
+        },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "primaryColors": { "type": "array" },
+        "secondaryColors": { "type": "array" },
+        "materials": { "type": "array" },
+        "shapeAndSize": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "physicalCondition": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "distinctiveMarks": { "type": "array" },
+        "structuredDescription": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "unknownAttributes": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "mediaId", "ownerUid", "imageHash", "modelUsed", "itemName",
+        "canonicalCategory", "brand", "model", "primaryColors", "secondaryColors",
+        "materials", "shapeAndSize", "physicalCondition", "distinctiveMarks",
+        "structuredDescription", "unknownAttributes", "createdAt", "updatedAt"
+      ]
+    },
+    "MatchingProfile": {
+      "title": "MatchingProfile",
+      "description": "Sanitized non-PII item profile indexed for cross-user matching retrieval without exposing secrets or raw photographs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportType": { "type": "string", "enum": ["lost", "found"] },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportStatus": {
+          "type": "string",
+          "enum": ["open", "investigating", "matched", "verification_pending", "under_review", "verified", "handover_scheduled", "reunited", "closed"]
+        },
+        "itemName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "canonicalCategory": {
+          "type": "string",
+          "enum": ["electronics", "accessories", "documents_id", "keys", "bags_luggage", "clothing", "jewelry_watches", "medical_assistive", "other"]
+        },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "primaryColors": { "type": "array" },
+        "materials": { "type": "array" },
+        "shapeAndSize": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "physicalCondition": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "visibleFeatures": { "type": "array" },
+        "extractedSummary": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "zeroPhotoMode": { "type": "boolean" },
+        "hasPhoto": { "type": "boolean" },
+        "campusZone": {
+          "type": "string",
+          "enum": ["Library", "Cafeteria", "Academic Block", "Laboratory", "Hostel", "Auditorium", "Sports Ground", "Parking", "Security Office", "Other"]
+        },
+        "venueLabel": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "occurredAt": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "storageLocation": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "reportId", "reportType", "reporterUid", "reportStatus", "itemName",
+        "canonicalCategory", "brand", "model", "primaryColors", "materials",
+        "shapeAndSize", "physicalCondition", "visibleFeatures", "extractedSummary",
+        "zeroPhotoMode", "hasPhoto", "campusZone", "venueLabel", "occurredAt",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PrivateEvidence": {
+      "title": "PrivateEvidence",
+      "description": "Confidential verification details and private media references isolated strictly to owner and admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cluePrompts": { "type": "array" },
+        "clueSecrets": { "type": "array" },
+        "privateMediaIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reportId", "ownerUid", "cluePrompts", "clueSecrets", "privateMediaIds", "createdAt", "updatedAt"]
+    },
+    "VerificationChallengeRecord": {
+      "title": "VerificationChallengeRecord",
+      "description": "Non-leaking ownership verification question prompts alongside server-sealed AES-256-GCM confidential evidence.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questionIds": { "type": "array" },
+        "questionPrompts": { "type": "array" },
+        "targetAspects": { "type": "array" },
+        "sealedAnswerBlob": { "type": "string", "minLength": 16, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "reportId", "ownerUid", "questionIds", "questionPrompts",
+        "targetAspects", "sealedAnswerBlob", "createdAt", "updatedAt"
+      ]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Evaluated match candidate between a lost report and a found report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lostReportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "foundReportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "finderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": {
+          "type": "string",
+          "enum": ["candidate", "under_review", "contradiction_flagged", "verification_requested", "verified", "rejected", "reunited"]
+        },
+        "confidenceLevel": { "type": "string", "enum": ["strong_match", "possible_match", "weak_match"] },
+        "overallScore": { "type": "number" },
+        "coverageScore": { "type": "number" },
+        "visualScore": { "type": "number" },
+        "semanticScore": { "type": "number" },
+        "spatialScore": { "type": "number" },
+        "temporalScore": { "type": "number" },
+        "distinctiveScore": { "type": "number" },
+        "supportingSignals": { "type": "array" },
+        "contradictionSummaries": { "type": "array" },
+        "missingEvidenceNotes": { "type": "array" },
+        "lostTitle": { "type": "string", "maxLength": 140 },
+        "foundTitle": { "type": "string", "maxLength": 140 },
+        "lostVenue": { "type": "string", "maxLength": 180 },
+        "foundVenue": { "type": "string", "maxLength": 180 },
+        "lostOccurredAt": { "type": "string", "maxLength": 40 },
+        "foundOccurredAt": { "type": "string", "maxLength": 40 },
+        "lostHasPhoto": { "type": "boolean" },
+        "foundHasPhoto": { "type": "boolean" },
+        "lostCategory": { "type": "string", "maxLength": 40 },
+        "foundCategory": { "type": "string", "maxLength": 40 },
+        "storageLocation": { "type": "string", "maxLength": 180 },
+        "explainableSummary": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "jobId", "lostReportId", "foundReportId", "ownerUid", "finderUid",
+        "status", "overallScore", "coverageScore", "explainableSummary",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Claim": {
+      "title": "Claim",
+      "description": "Ownership verification challenge and attempt state for a match.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lostReportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "foundReportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "responderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "in_progress",
+            "awaiting_review",
+            "additional_evidence_required",
+            "passed",
+            "approved",
+            "rejected",
+            "failed",
+            "locked",
+            "escalated",
+            "admin_override",
+            "cancelled",
+            "expired"
+          ]
+        },
+        "attemptCount": { "type": "integer" },
+        "maxAttempts": { "type": "integer" },
+        "currentStepIndex": { "type": "integer" },
+        "questionIds": { "type": "array" },
+        "questionPrompts": { "type": "array" },
+        "targetAspects": { "type": "array" },
+        "submittedQuestionIds": { "type": "array" },
+        "submittedAnswerTexts": { "type": "array" },
+        "submittedDontRemember": { "type": "array" },
+        "evidenceMediaIds": { "type": "array" },
+        "assessmentOutcome": {
+          "type": "string",
+          "enum": [
+            "strong_supporting_evidence",
+            "partial_supporting_evidence",
+            "insufficient_evidence",
+            "contradictory_evidence",
+            "manual_review_required"
+          ]
+        },
+        "recommendedAction": {
+          "type": "string",
+          "enum": [
+            "approve_ready",
+            "request_additional_evidence",
+            "manual_review",
+            "reject_recommended"
+          ]
+        },
+        "evaluationRationale": { "type": "string", "maxLength": 600 },
+        "reviewerNotes": { "type": "string", "maxLength": 500 },
+        "escalatedReason": { "type": "string", "maxLength": 400 },
+        "fraudFlags": { "type": "array" },
+        "cooldownUntil": { "type": "string", "maxLength": 40 },
+        "highValueReviewRequired": { "type": "boolean" },
+        "confidenceScore": { "type": "number" },
+        "requiresAdminApproval": { "type": "boolean" },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "matchId", "lostReportId", "foundReportId", "claimantUid", "responderUid",
+        "status", "attemptCount", "maxAttempts", "createdAt", "updatedAt"
+      ]
+    },
+    "FoundClaimLock": {
+      "title": "FoundClaimLock",
+      "description": "Atomic lock preventing multiple successful claims or handovers for the same found item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "foundReportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recoveryId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "approvedOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "finderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lockedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "foundReportId", "matchId", "claimId", "recoveryId",
+        "approvedOwnerUid", "finderUid", "lockedByUid", "createdAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Persistent user-scoped notification record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": {
+          "type": "string",
+          "enum": ["investigation_completed", "match_found", "additional_evidence_required", "verification_required", "verification_submitted", "verification_result", "claim_escalated", "handover_authorized", "handover_completed", "admin_notice"]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "relatedEntityId": { "type": "string", "maxLength": 128 },
+        "navigationTarget": {
+          "type": "string",
+          "enum": ["home", "reports", "matches", "notifications", "profile", "admin"]
+        },
+        "dedupKey": { "type": "string", "maxLength": 160 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "kind", "title", "message", "read", "createdAt"]
+    },
+    "AgentJob": {
+      "title": "AgentJob",
+      "description": "Autonomous investigation job triggered by a report submission or update.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "triggerReportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "triggerReportType": { "type": "string", "enum": ["lost", "found"] },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "analyzing", "searching", "match_identified", "awaiting_evidence", "verifying", "under_review", "handover_authorized", "recovered", "closed", "no_match_yet", "retry_required", "queued", "extracting", "matching", "auditing", "completed", "failed"]
+        },
+        "caseState": {
+          "type": "string",
+          "enum": ["OPEN", "ANALYZING", "SEARCHING", "POTENTIAL_MATCH", "AWAITING_EVIDENCE", "VERIFYING", "UNDER_REVIEW", "HANDOVER_AUTHORIZED", "RECOVERED", "CLOSED"]
+        },
+        "eventType": { "type": "string", "maxLength": 64 },
+        "idempotencyKey": { "type": "string", "maxLength": 160 },
+        "clarificationRound": { "type": "integer" },
+        "reportVersion": { "type": "string", "maxLength": 40 },
+        "candidatesEvaluated": { "type": "integer" },
+        "topMatchScore": { "type": "number" },
+        "attemptCount": { "type": "integer" },
+        "errorMessage": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "triggerReportId", "ownerUid", "triggerReportType",
+        "status", "candidatesEvaluated", "createdAt", "updatedAt"
+      ]
+    },
+    "AgentEvent": {
+      "title": "AgentEvent",
+      "description": "Immutable explainable AI activity log entry produced during an investigation job.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agent": {
+          "type": "string",
+          "enum": [
+            "multimodal_extractor", "match_investigator", "contradiction_auditor", "adaptive_verifier", "handover_coordinator",
+            "evidence_agent", "matching_agent", "investigation_agent", "verification_agent", "notification_agent", "recovery_agent", "orchestrator"
+          ]
+        },
+        "action": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 1500 },
+        "outcome": { "type": "string", "maxLength": 80 },
+        "durationMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "jobId", "ownerUid", "agent", "action", "summary", "durationMs", "createdAt"]
+    },
+    "ClarificationThread": {
+      "title": "ClarificationThread",
+      "description": "Adaptive non-leading follow-up question and user response thread for disambiguating matches or low-evidence reports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["awaiting_response", "answered", "skipped", "resolved"] },
+        "round": { "type": "integer" },
+        "questions": { "type": "array" },
+        "reasonSummary": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "candidateMatchIds": { "type": "array" },
+        "textAnswer": { "type": "string", "maxLength": 800 },
+        "mediaIds": { "type": "array" },
+        "dontRemember": { "type": "boolean" },
+        "answeredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "reportId", "ownerUid", "status", "round",
+        "questions", "reasonSummary", "candidateMatchIds", "mediaIds",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "RecoveredItemLock": {
+      "title": "RecoveredItemLock",
+      "description": "Non-PII terminal recovery lock excluding reunited lost and found reports from future matching.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportType": { "type": "string", "enum": ["lost", "found"] },
+        "recoveryId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reportId", "reportType", "recoveryId", "createdAt"]
+    },
+    "Recovery": {
+      "title": "Recovery",
+      "description": "Authorized item handover and custody transition record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "finderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending_authorization",
+            "authorized",
+            "handover_pending_confirmation",
+            "scheduled",
+            "completed",
+            "cancelled",
+            "expired",
+            "disputed"
+          ]
+        },
+        "authorizationCodeHash": { "type": "string", "maxLength": 128 },
+        "sealedRecoveryCode": { "type": "string", "maxLength": 512 },
+        "authorizationExpiresAt": { "type": "string", "maxLength": 40 },
+        "codeIssuedAt": { "type": "string", "maxLength": 40 },
+        "codeVerifiedAt": { "type": "string", "maxLength": 40 },
+        "codeUsedAt": { "type": "string", "maxLength": 40 },
+        "codeAttempts": { "type": "integer" },
+        "codeLockedUntil": { "type": "string", "maxLength": 40 },
+        "revokedAt": { "type": "string", "maxLength": 40 },
+        "authorizedByUid": { "type": "string", "maxLength": 128 },
+        "confirmedByFinderAt": { "type": "string", "maxLength": 40 },
+        "confirmedByOwnerAt": { "type": "string", "maxLength": 40 },
+        "meetingLocation": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "scheduledFor": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "matchId", "claimId", "ownerUid", "finderUid",
+        "status", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles containing PII and non-privileged role state."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted administrator grant documents."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Lost and found item reports."
+    },
+    "/privateEvidence/{evidenceId}": {
+      "schema": { "$ref": "#/entities/PrivateEvidence" },
+      "description": "Confidential verification details restricted to report owner and admins."
+    },
+    "/privateMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/PrivateMedia" },
+      "description": "Private uploaded item photographs isolated to the uploader and admins."
+    },
+    "/mediaAnalysis/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAnalysis" },
+      "description": "Cached Gemini multimodal extractions restricted to the uploader and admins."
+    },
+    "/matchingProfiles/{reportId}": {
+      "schema": { "$ref": "#/entities/MatchingProfile" },
+      "description": "Sanitized non-PII item profiles indexed for cross-user matching."
+    },
+    "/verificationChallenges/{reportId}": {
+      "schema": { "$ref": "#/entities/VerificationChallengeRecord" },
+      "description": "Privacy-safe verification prompts with server-sealed AES-256-GCM confidential evidence."
+    },
+    "/foundClaimsLock/{foundReportId}": {
+      "schema": { "$ref": "#/entities/FoundClaimLock" },
+      "description": "Transactional single-claim lock ensuring a found item cannot be recovered twice."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Match candidates visible only to involved parties and admins."
+    },
+    "/claims/{claimId}": {
+      "schema": { "$ref": "#/entities/Claim" },
+      "description": "Verification claims visible only to claimant, responder, and admins."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped persistent notifications."
+    },
+    "/agentJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/AgentJob" },
+      "description": "Autonomous investigation job records."
+    },
+    "/agentEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AgentEvent" },
+      "description": "Immutable AI agent activity log entries."
+    },
+    "/recoveries/{recoveryId}": {
+      "schema": { "$ref": "#/entities/Recovery" },
+      "description": "Authorized custody handover records."
+    },
+    "/clarifications/{reportId}": {
+      "schema": { "$ref": "#/entities/ClarificationThread" },
+      "description": "Adaptive follow-up evidence clarification threads restricted to report owner and admins."
+    },
+    "/recoveredItems/{reportId}": {
+      "schema": { "$ref": "#/entities/RecoveredItemLock" },
+      "description": "Zero-PII terminal recovery lock markers excluding reunited reports from active matching."
+    }
+  }
+}

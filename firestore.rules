@@ -1,0 +1,659 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Identity & Validation Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'gopinaidukoppula542@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEntityId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['electronics', 'accessories', 'documents_id', 'keys', 'bags_luggage', 'clothing', 'jewelry_watches', 'medical_assistive', 'other'];
+    }
+
+    function isValidCampusZone(zone) {
+      return zone in ['Library', 'Cafeteria', 'Academic Block', 'Laboratory', 'Hostel', 'Auditorium', 'Sports Ground', 'Parking', 'Security Office', 'Other'];
+    }
+
+    // Entity Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.role in ['member', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'grantedByUid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'grantedByUid', 'grantedAt'])
+        && isValidId(data.uid)
+        && isValidId(data.grantedByUid)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidStructuredAttributes(attr) {
+      return attr is map
+        && attr.keys().hasOnly(['brand', 'model', 'primaryColors', 'secondaryColors', 'materials', 'shapeAndSize', 'physicalCondition', 'distinctiveFeatures'])
+        && (!('brand' in attr) || (attr.brand is string && attr.brand.size() <= 80))
+        && (!('model' in attr) || (attr.model is string && attr.model.size() <= 80))
+        && (!('primaryColors' in attr) || isBoundedStringList(attr.primaryColors, 5))
+        && (!('secondaryColors' in attr) || isBoundedStringList(attr.secondaryColors, 5))
+        && (!('materials' in attr) || isBoundedStringList(attr.materials, 5))
+        && (!('shapeAndSize' in attr) || (attr.shapeAndSize is string && attr.shapeAndSize.size() <= 140))
+        && (!('physicalCondition' in attr) || (attr.physicalCondition is string && attr.physicalCondition.size() <= 140))
+        && (!('distinctiveFeatures' in attr) || isBoundedStringList(attr.distinctiveFeatures, 10));
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'type', 'status', 'reporterUid', 'title', 'description',
+          'categoryHint', 'occurredAt', 'venueLabel', 'cityOrArea',
+          'zeroPhotoReport', 'hasConfidentialEvidence', 'privateMediaCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'status', 'reporterUid', 'title', 'description',
+          'categoryHint', 'occurredAt', 'venueLabel', 'cityOrArea',
+          'campusZone', 'storageLocation', 'structuredAttributes',
+          'zeroPhotoReport', 'hasConfidentialEvidence', 'privateMediaCount',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidEntityId(data.id)
+        && data.type in ['lost', 'found']
+        && data.status in ['open', 'investigating', 'matched', 'verification_pending', 'under_review', 'verified', 'handover_scheduled', 'reunited', 'closed']
+        && isValidId(data.reporterUid)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 15 && data.description.size() <= 3000
+        && isValidCategory(data.categoryHint)
+        && data.occurredAt is string && data.occurredAt.size() >= 10 && data.occurredAt.size() <= 40
+        && data.venueLabel is string && data.venueLabel.size() >= 2 && data.venueLabel.size() <= 180
+        && data.cityOrArea is string && data.cityOrArea.size() >= 2 && data.cityOrArea.size() <= 120
+        && (!('campusZone' in data) || isValidCampusZone(data.campusZone))
+        && (!('storageLocation' in data) || (data.storageLocation is string && data.storageLocation.size() >= 2 && data.storageLocation.size() <= 180))
+        && (!('structuredAttributes' in data) || isValidStructuredAttributes(data.structuredAttributes))
+        && data.zeroPhotoReport is bool
+        && data.hasConfidentialEvidence is bool
+        && data.privateMediaCount is int && data.privateMediaCount >= 0 && data.privateMediaCount <= 5
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateEvidence(data) {
+      return data.keys().hasAll(['id', 'reportId', 'ownerUid', 'cluePrompts', 'clueSecrets', 'privateMediaIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'reportId', 'ownerUid', 'cluePrompts', 'clueSecrets', 'privateMediaIds', 'createdAt', 'updatedAt'])
+        && isValidEntityId(data.id)
+        && isValidEntityId(data.reportId)
+        && isValidId(data.ownerUid)
+        && isBoundedStringList(data.cluePrompts, 5)
+        && isBoundedStringList(data.clueSecrets, 5)
+        && data.cluePrompts.size() == data.clueSecrets.size()
+        && isBoundedStringList(data.privateMediaIds, 5)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateMedia(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'mimeType', 'byteSize', 'base64Data', 'fileName', 'isSensitiveDocument', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'mimeType', 'byteSize', 'base64Data', 'fileName', 'isSensitiveDocument', 'createdAt', 'updatedAt'])
+        && isValidEntityId(data.id)
+        && isValidId(data.ownerUid)
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+        && data.byteSize is int && data.byteSize >= 1 && data.byteSize <= 196608
+        && data.base64Data is string && data.base64Data.size() >= 16 && data.base64Data.size() <= 262144
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120
+        && data.isSensitiveDocument is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAnalysis(data) {
+      return data.keys().hasAll([
+          'id', 'mediaId', 'ownerUid', 'imageHash', 'modelUsed', 'itemName',
+          'canonicalCategory', 'brand', 'model', 'primaryColors', 'secondaryColors',
+          'materials', 'shapeAndSize', 'physicalCondition', 'distinctiveMarks',
+          'structuredDescription', 'unknownAttributes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'mediaId', 'ownerUid', 'imageHash', 'modelUsed', 'itemName',
+          'canonicalCategory', 'brand', 'model', 'primaryColors', 'secondaryColors',
+          'materials', 'shapeAndSize', 'physicalCondition', 'distinctiveMarks',
+          'structuredDescription', 'unknownAttributes', 'createdAt', 'updatedAt'
+        ])
+        && isValidEntityId(data.id)
+        && isValidEntityId(data.mediaId)
+        && isValidId(data.ownerUid)
+        && data.imageHash is string && data.imageHash.size() >= 16 && data.imageHash.size() <= 128
+        && data.modelUsed is string && data.modelUsed.size() >= 2 && data.modelUsed.size() <= 80
+        && data.itemName is string && data.itemName.size() >= 2 && data.itemName.size() <= 120
+        && isValidCategory(data.canonicalCategory)
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && isBoundedStringList(data.primaryColors, 5)
+        && isBoundedStringList(data.secondaryColors, 5)
+        && isBoundedStringList(data.materials, 5)
+        && data.shapeAndSize is string && data.shapeAndSize.size() >= 1 && data.shapeAndSize.size() <= 160
+        && data.physicalCondition is string && data.physicalCondition.size() >= 1 && data.physicalCondition.size() <= 160
+        && isBoundedStringList(data.distinctiveMarks, 10)
+        && data.structuredDescription is string && data.structuredDescription.size() >= 10 && data.structuredDescription.size() <= 1200
+        && isBoundedStringList(data.unknownAttributes, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatchingProfile(data) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'reportType', 'reporterUid', 'reportStatus', 'itemName',
+          'canonicalCategory', 'brand', 'model', 'primaryColors', 'materials',
+          'shapeAndSize', 'physicalCondition', 'visibleFeatures', 'extractedSummary',
+          'zeroPhotoMode', 'hasPhoto', 'campusZone', 'venueLabel', 'occurredAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'reportType', 'reporterUid', 'reportStatus', 'itemName',
+          'canonicalCategory', 'brand', 'model', 'primaryColors', 'materials',
+          'shapeAndSize', 'physicalCondition', 'visibleFeatures', 'extractedSummary',
+          'zeroPhotoMode', 'hasPhoto', 'campusZone', 'venueLabel', 'occurredAt',
+          'storageLocation', 'createdAt', 'updatedAt'
+        ])
+        && isValidEntityId(data.id)
+        && isValidEntityId(data.reportId)
+        && data.reportType in ['lost', 'found']
+        && isValidId(data.reporterUid)
+        && data.reportStatus in ['open', 'investigating', 'matched', 'verification_pending', 'under_review', 'verified', 'handover_scheduled', 'reunited', 'closed']
+        && data.itemName is string && data.itemName.size() >= 2 && data.itemName.size() <= 120
+        && isValidCategory(data.canonicalCategory)
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && isBoundedStringList(data.primaryColors, 5)
+        && isBoundedStringList(data.materials, 5)
+        && data.shapeAndSize is string && data.shapeAndSize.size() >= 1 && data.shapeAndSize.size() <= 160
+        && data.physicalCondition is string && data.physicalCondition.size() >= 1 && data.physicalCondition.size() <= 160
+        && isBoundedStringList(data.visibleFeatures, 10)
+        && data.extractedSummary is string && data.extractedSummary.size() >= 10 && data.extractedSummary.size() <= 1500
+        && data.zeroPhotoMode is bool
+        && data.hasPhoto is bool
+        && isValidCampusZone(data.campusZone)
+        && data.venueLabel is string && data.venueLabel.size() >= 2 && data.venueLabel.size() <= 180
+        && data.occurredAt is string && data.occurredAt.size() >= 10 && data.occurredAt.size() <= 40
+        && (!('storageLocation' in data) || (data.storageLocation is string && data.storageLocation.size() >= 2 && data.storageLocation.size() <= 180))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerificationChallengeRecord(data) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'ownerUid', 'questionIds', 'questionPrompts',
+          'targetAspects', 'sealedAnswerBlob', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'ownerUid', 'questionIds', 'questionPrompts',
+          'targetAspects', 'sealedAnswerBlob', 'createdAt', 'updatedAt'
+        ])
+        && isValidEntityId(data.id)
+        && isValidEntityId(data.reportId)
+        && isValidId(data.ownerUid)
+        && isBoundedStringList(data.questionIds, 5)
+        && isBoundedStringList(data.questionPrompts, 5)
+        && isBoundedStringList(data.targetAspects, 5)
+        && data.questionIds.size() >= 1
+        && data.questionIds.size() == data.questionPrompts.size()
+        && data.questionIds.size() == data.targetAspects.size()
+        && data.sealedAnswerBlob is string && data.sealedAnswerBlob.size() >= 16 && data.sealedAnswerBlob.size() <= 4000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+
+
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientUid', 'kind', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientUid', 'kind', 'title', 'message', 'relatedEntityId', 'navigationTarget', 'dedupKey', 'read', 'createdAt'])
+        && isValidEntityId(data.id)
+        && isValidId(data.recipientUid)
+        && data.kind in ['investigation_completed', 'match_found', 'additional_evidence_required', 'verification_required', 'verification_submitted', 'verification_result', 'claim_escalated', 'handover_authorized', 'handover_completed', 'admin_notice']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && (!('relatedEntityId' in data) || (data.relatedEntityId is string && data.relatedEntityId.size() <= 128))
+        && (!('navigationTarget' in data) || data.navigationTarget in ['home', 'reports', 'matches', 'notifications', 'profile', 'admin'])
+        && (!('dedupKey' in data) || (data.dedupKey is string && data.dedupKey.size() <= 160))
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAgentJob(data) {
+      return data.keys().hasAll(['id', 'triggerReportId', 'ownerUid', 'triggerReportType', 'status', 'candidatesEvaluated', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'triggerReportId', 'ownerUid', 'triggerReportType', 'status',
+          'caseState', 'eventType', 'idempotencyKey', 'clarificationRound', 'reportVersion',
+          'candidatesEvaluated', 'topMatchScore', 'attemptCount', 'errorMessage', 'createdAt', 'updatedAt'
+        ])
+        && isValidEntityId(data.id)
+        && isValidEntityId(data.triggerReportId)
+        && isValidId(data.ownerUid)
+        && data.triggerReportType in ['lost', 'found']
+        && data.status in ['pending', 'analyzing', 'searching', 'match_identified', 'awaiting_evidence', 'verifying', 'under_review', 'handover_authorized', 'recovered', 'closed', 'no_match_yet', 'retry_required', 'queued', 'extracting', 'matching', 'auditing', 'completed', 'failed']
+        && (!('caseState' in data) || data.caseState in ['OPEN', 'ANALYZING', 'SEARCHING', 'POTENTIAL_MATCH', 'AWAITING_EVIDENCE', 'VERIFYING', 'UNDER_REVIEW', 'HANDOVER_AUTHORIZED', 'RECOVERED', 'CLOSED'])
+        && (!('eventType' in data) || (data.eventType is string && data.eventType.size() <= 64))
+        && (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() <= 160))
+        && (!('clarificationRound' in data) || (data.clarificationRound is int && data.clarificationRound >= 0 && data.clarificationRound <= 5))
+        && (!('reportVersion' in data) || (data.reportVersion is string && data.reportVersion.size() <= 40))
+        && data.candidatesEvaluated is int && data.candidatesEvaluated >= 0 && data.candidatesEvaluated <= 1000
+        && (!('topMatchScore' in data) || (data.topMatchScore is number && data.topMatchScore >= 0 && data.topMatchScore <= 100))
+        && (!('attemptCount' in data) || (data.attemptCount is int && data.attemptCount >= 0 && data.attemptCount <= 20))
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgentEvent(data) {
+      return data.keys().hasAll(['id', 'jobId', 'ownerUid', 'agent', 'action', 'summary', 'durationMs', 'createdAt'])
+        && data.keys().hasOnly(['id', 'jobId', 'reportId', 'ownerUid', 'agent', 'action', 'summary', 'outcome', 'durationMs', 'createdAt'])
+        && isValidEntityId(data.id)
+        && isValidEntityId(data.jobId)
+        && (!('reportId' in data) || isValidEntityId(data.reportId))
+        && isValidId(data.ownerUid)
+        && data.agent in [
+          'multimodal_extractor', 'match_investigator', 'contradiction_auditor', 'adaptive_verifier', 'handover_coordinator',
+          'evidence_agent', 'matching_agent', 'investigation_agent', 'verification_agent', 'notification_agent', 'recovery_agent', 'orchestrator'
+        ]
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 120
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 1500
+        && (!('outcome' in data) || (data.outcome is string && data.outcome.size() <= 80))
+        && data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 600000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClarification(data) {
+      return data.keys().hasAll(['id', 'reportId', 'ownerUid', 'status', 'round', 'questions', 'reasonSummary', 'candidateMatchIds', 'mediaIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'ownerUid', 'status', 'round', 'questions', 'reasonSummary',
+          'candidateMatchIds', 'textAnswer', 'mediaIds', 'dontRemember', 'answeredAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidEntityId(data.id)
+        && isValidEntityId(data.reportId)
+        && isValidId(data.ownerUid)
+        && data.status in ['awaiting_response', 'answered', 'skipped', 'resolved']
+        && data.round is int && data.round >= 1 && data.round <= 5
+        && isBoundedStringList(data.questions, 3)
+        && data.questions.size() >= 1
+        && data.reasonSummary is string && data.reasonSummary.size() >= 3 && data.reasonSummary.size() <= 300
+        && isBoundedStringList(data.candidateMatchIds, 5)
+        && isBoundedStringList(data.mediaIds, 3)
+        && (!('textAnswer' in data) || (data.textAnswer is string && data.textAnswer.size() <= 800))
+        && (!('dontRemember' in data) || data.dontRemember is bool)
+        && (!('answeredAt' in data) || (data.answeredAt is string && data.answeredAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+
+
+    // 1. Users (PII strict owner-or-admin isolation; role cannot be self-elevated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'member'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])) ||
+          (userId == request.auth.uid
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // 2. Admins (Trusted RBAC grant store, never self-writable by ordinary users)
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId)
+        && isValidAdminGrant(incoming())
+        && incoming().uid == userId
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // 3. Reports (Owner-or-admin scoped reads, immutable ownership, terminal state lock)
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidEntityId(reportId) && (resource.data.reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().type == existing().type
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().reporterUid == request.auth.uid
+            && !(existing().status in ['reunited', 'closed'])
+            && (
+              (incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'description', 'categoryHint', 'occurredAt',
+                'venueLabel', 'cityOrArea', 'campusZone', 'storageLocation',
+                'structuredAttributes', 'zeroPhotoReport', 'privateMediaCount',
+                'status', 'updatedAt'
+              ])) ||
+              (incoming().status == 'closed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            ))
+        );
+      allow delete: if isAdmin() && isValidEntityId(reportId);
+    }
+
+    // 4. Private Evidence (Strictly owner-or-admin; requires an owned report after the write)
+    match /privateEvidence/{evidenceId} {
+      allow get: if isSignedIn() && isValidEntityId(evidenceId) && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(evidenceId)
+        && isValidPrivateEvidence(incoming())
+        && incoming().id == evidenceId
+        && incoming().ownerUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/reports/$(incoming().reportId)).data.reporterUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidEntityId(evidenceId)
+        && isValidPrivateEvidence(incoming())
+        && incoming().id == existing().id
+        && incoming().reportId == existing().reportId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['cluePrompts', 'clueSecrets', 'privateMediaIds', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidEntityId(evidenceId);
+    }
+
+    // 4b. Private Media (Strictly owner-or-admin read/create/delete; immutable payload)
+    match /privateMedia/{mediaId} {
+      allow get: if isSignedIn() && isValidEntityId(mediaId) && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(mediaId)
+        && isValidPrivateMedia(incoming())
+        && incoming().id == mediaId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if (isAdmin() && isValidEntityId(mediaId))
+        || (isVerifiedUser() && isValidEntityId(mediaId) && existing().ownerUid == request.auth.uid);
+    }
+
+    // 4c. Media Analysis Cache (Strictly owner-or-admin)
+    match /mediaAnalysis/{mediaId} {
+      allow get: if isSignedIn() && isValidEntityId(mediaId) && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(mediaId)
+        && isValidMediaAnalysis(incoming())
+        && incoming().id == mediaId
+        && incoming().mediaId == mediaId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidEntityId(mediaId)
+        && isValidMediaAnalysis(incoming())
+        && incoming().id == existing().id
+        && incoming().mediaId == existing().mediaId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() && isValidEntityId(mediaId);
+    }
+
+    // 4d. Matching Profiles (Non-PII, non-secret searchable index for cross-user matching)
+    match /matchingProfiles/{reportId} {
+      allow get: if isVerifiedUser() && isValidEntityId(reportId)
+        && (
+          resource.data.reportStatus in ['open', 'investigating', 'matched', 'verification_pending', 'under_review', 'verified', 'handover_scheduled']
+          || resource.data.reporterUid == request.auth.uid
+          || isAdmin()
+        );
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.reportStatus in ['open', 'investigating', 'matched', 'verification_pending', 'under_review', 'verified', 'handover_scheduled']
+          || resource.data.reporterUid == request.auth.uid
+          || isAdmin()
+        );
+      allow create: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidMatchingProfile(incoming())
+        && incoming().id == reportId
+        && incoming().reportId == reportId
+        && incoming().reporterUid == request.auth.uid
+        && exists(/databases/$(database)/documents/reports/$(reportId))
+        && get(/databases/$(database)/documents/reports/$(reportId)).data.reporterUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidMatchingProfile(incoming())
+        && incoming().id == existing().id
+        && incoming().reportId == existing().reportId
+        && incoming().reportType == existing().reportType
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() && isValidEntityId(reportId);
+    }
+
+    // 4e. Verification Challenges (Non-leaking question prompts + AES-256-GCM server-sealed blob)
+    match /verificationChallenges/{reportId} {
+      allow get: if isVerifiedUser() && isValidEntityId(reportId);
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidVerificationChallengeRecord(incoming())
+        && incoming().id == reportId
+        && incoming().reportId == reportId
+        && incoming().ownerUid == request.auth.uid
+        && exists(/databases/$(database)/documents/reports/$(reportId))
+        && get(/databases/$(database)/documents/reports/$(reportId)).data.reporterUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidVerificationChallengeRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().reportId == existing().reportId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() && isValidEntityId(reportId);
+    }
+
+    // 4f. Found Claim Locks (Atomic duplicate claim prevention; re-assignable only by admin or finder after explicit revocation)
+    match /foundClaimsLock/{foundReportId} {
+      allow get: if isSignedIn() && isValidEntityId(foundReportId)
+        && (resource.data.approvedOwnerUid == request.auth.uid || resource.data.finderUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      // Trusted transitions use the server identity after API authorization.
+      allow create, update, delete: if false;
+    }
+
+    // 5. Matches (Involved owner/finder or admin read; server writes)
+    match /matches/{matchId} {
+      allow get: if isSignedIn() && isValidEntityId(matchId)
+        && (resource.data.ownerUid == request.auth.uid || resource.data.finderUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || resource.data.finderUid == request.auth.uid || isAdmin());
+      // Match results are written by the investigation and review services.
+      allow create, update, delete: if false;
+    }
+
+    // 6. Claims (Claimant, responder, or admin read; strict terminal lock & parent match check)
+    match /claims/{claimId} {
+      allow get: if isSignedIn() && isValidEntityId(claimId)
+        && (resource.data.claimantUid == request.auth.uid || resource.data.responderUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.claimantUid == request.auth.uid || resource.data.responderUid == request.auth.uid || isAdmin());
+      // Trusted transitions use the server identity after API authorization.
+      allow create, update, delete: if false;
+    }
+
+    // 7. Notifications (Recipient read and mark-read; server creates)
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidEntityId(notificationId)
+        && (resource.data.recipientUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.recipientUid == request.auth.uid || isAdmin());
+      // Alert creation is a trusted server operation.
+      allow create: if false;
+      allow update: if isVerifiedUser() && isValidEntityId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (existing().recipientUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+      allow delete: if isAdmin() && isValidEntityId(notificationId);
+    }
+
+    // 8. Agent Jobs (Owner or admin read/write)
+    match /agentJobs/{jobId} {
+      allow get: if isSignedIn() && isValidEntityId(jobId)
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(jobId)
+        && isValidAgentJob(incoming())
+        && incoming().id == jobId
+        && (incoming().ownerUid == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidEntityId(jobId)
+        && isValidAgentJob(incoming())
+        && incoming().id == existing().id
+        && incoming().triggerReportId == existing().triggerReportId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if false;
+    }
+
+    // 9. Agent Events (Immutable audit log; owner or admin append only)
+    match /agentEvents/{eventId} {
+      allow get: if isSignedIn() && isValidEntityId(eventId)
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(eventId)
+        && isValidAgentEvent(incoming())
+        && incoming().id == eventId
+        && (incoming().ownerUid == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 10. Recoveries (Owner/finder or admin read; finder/admin create; dual physical handover confirmation)
+    match /recoveries/{recoveryId} {
+      allow get: if isSignedIn() && isValidEntityId(recoveryId)
+        && (resource.data.ownerUid == request.auth.uid || resource.data.finderUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || resource.data.finderUid == request.auth.uid || isAdmin());
+      // Trusted transitions use the server identity after API authorization.
+      allow create, update, delete: if false;
+    }
+
+    // 11. Clarifications (Adaptive non-leaking follow-up questions restricted to report owner and admin)
+    match /clarifications/{reportId} {
+      allow get: if isSignedIn() && isValidEntityId(reportId)
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidClarification(incoming())
+        && incoming().id == reportId
+        && incoming().reportId == reportId
+        && incoming().ownerUid == request.auth.uid
+        && exists(/databases/$(database)/documents/reports/$(reportId))
+        && get(/databases/$(database)/documents/reports/$(reportId)).data.reporterUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidEntityId(reportId)
+        && isValidClarification(incoming())
+        && incoming().id == existing().id
+        && incoming().reportId == existing().reportId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() && isValidEntityId(reportId);
+    }
+
+    // 12. Recovered Items (Zero-PII terminal recovery marker excluding reunited reports from active matching)
+    match /recoveredItems/{reportId} {
+      allow get: if isVerifiedUser() && isValidEntityId(reportId);
+      allow list: if isVerifiedUser();
+      // Trusted transitions use the server identity after API authorization.
+      allow create, update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Reclaim AI",
+  "description": "The Autonomous Lost & Found Detective — Detect. Match. Verify. Reunite.",
+  "supportEmail": "fluxxwave2m1@gmail.com",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
